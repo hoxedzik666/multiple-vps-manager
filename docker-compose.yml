@@ -1,0 +1,27 @@
+version: "3.8"
+services:
+  admin:
+    build: ./web
+    container_name: mvm_admin
+    ports:
+      - "5000:5000"
+    networks:
+      - mvm_net
+    environment:
+      - FLASK_ENV=development-envb
+      - FLASK_SECRET=change-me-in-prod
+      - REDIS_URL=redis://redis:6379/0
+    # redis for server-side sessions and caching
+  redis:
+    image: redis:7-alpine
+    container_name: mvm_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - mvm_net
+
+    # simulators removed after SSH integration; to re-enable, see .instalator
+
+networks:
+  mvm_net:
+    driver: bridge

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — VPS Manager</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="login-bg">
+  <div class="login-card">
+    <div class="login-logo">
+      <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="8" rx="2"/>
+        <rect x="2" y="13" width="20" height="8" rx="2"/>
+        <circle cx="6" cy="7" r="1" fill="currentColor" stroke="none"/>
+        <circle cx="6" cy="17" r="1" fill="currentColor" stroke="none"/>
+      </svg>
+      <span>VPS Manager</span>
+    </div>
+
+    <h1 class="font-semibold text-lg mb-1" style="text-align:center">Welcome back</h1>
+    <p class="text-sm text-muted mb-6" style="text-align:center">Sign in to manage your servers</p>
+
+    {% if error %}
+    <div class="alert alert-error mb-4">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:middle;margin-right:.375rem">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      {{ error }}
+    </div>
+    {% endif %}
+
+    <form method="post" style="display:flex;flex-direction:column;gap:.875rem">
+      <div class="form-group">
+        <label class="form-label" for="username">Username</label>
+        <input id="username" name="username" class="form-input" placeholder="admin" autocomplete="username" autofocus required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input id="password" name="password" type="password" class="form-input" placeholder="••••••••" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary w-full" style="justify-content:center;margin-top:.25rem;padding:.625rem">
+        Sign in
+      </button>
+    </form>
+  </div>
+</body>
+</html>

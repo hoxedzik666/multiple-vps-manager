@@ -1,0 +1,7 @@
+flask
+requests
+paramiko
+cryptography
+hvac
+Flask-Session
+redis

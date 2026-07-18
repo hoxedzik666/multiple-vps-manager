@@ -1,0 +1,443 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — VPS Manager{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <div>
+    <h1 class="font-semibold text-xl">Dashboard</h1>
+    <p class="text-sm text-muted mt-1">{{ statuses|length }} server{{ 's' if statuses|length != 1 else '' }} configured</p>
+  </div>
+  <a href="/creds" class="btn btn-ghost btn-sm">
+    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    Add Server
+  </a>
+</div>
+
+{% if not statuses %}
+<div class="card">
+  <div class="empty-state">
+    <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+      <rect x="2" y="3" width="20" height="8" rx="2"/>
+      <rect x="2" y="13" width="20" height="8" rx="2"/>
+    </svg>
+    <p class="font-medium">No servers yet</p>
+    <p class="text-sm text-subtle">Add credentials with a host to start managing servers.</p>
+    <a href="/creds" class="btn btn-primary btn-sm mt-2">Add credentials</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid grid-2 gap-4">
+  {% for s in statuses %}
+  <div class="card" id="card-{{ s.name }}">
+    <div class="card-header">
+      <span class="status-dot {{ 'online' if s.status.online else 'offline' }}"></span>
+      <div class="flex-1 min-h-0">
+        <div class="flex items-center gap-2">
+          <span class="card-title truncate">{{ s.name }}</span>
+          {% if s.auth_type == 'key' %}
+          <span class="badge badge-yellow">key</span>
+          {% else %}
+          <span class="badge badge-blue">password</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-muted truncate mt-1">
+          {% if s.status.online %}
+          <span class="text-green">● Online</span>
+          {% if s.host %}· {{ s.host }}{% endif %}
+          {% else %}
+          <span class="text-red">● Offline</span>
+          {% if s.status.error %}· <span title="{{ s.status.error }}">{{ s.status.error[:60] }}</span>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="card-body" style="padding-top:.875rem;padding-bottom:.875rem">
+      <div class="flex flex-wrap gap-2">
+        <a href="/vps/{{ s.name }}" class="btn btn-primary btn-sm">
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          Open
+        </a>
+        <button class="btn btn-ghost btn-sm" onclick="fetchLogs('{{ s.name }}')">
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+          Logs
+        </button>
+        <button class="btn btn-success btn-sm" onclick="showExec('{{ s.name }}')">
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+          </svg>
+          Execute
+        </button>
+        <button class="btn btn-indigo btn-sm" onclick="showInstall('{{ s.name }}')">
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Install Agent
+        </button>
+      </div>
+      <div id="panel-{{ s.name }}" class="mt-3"></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Metrics modal -->
+<div id="metricsModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:middle;margin-right:.375rem">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        </svg>
+        Metrics — <span id="metricsTarget"></span>
+      </span>
+      <button class="modal-close" onclick="hideMetrics()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body" id="metricsBody">
+      <div class="flex items-center justify-center gap-2 text-muted" style="padding:2rem 0">
+        <span class="spinner"></span> Loading metrics…
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="hideMetrics()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Logs modal -->
+<div id="logsModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <span class="modal-title">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:middle;margin-right:.375rem">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        Logs — <span id="logsTarget"></span>
+      </span>
+      <button class="modal-close" onclick="hideLogs()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <pre id="logsOutput" class="terminal tall">Loading…</pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="hideLogs()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Exec modal -->
+<div id="execModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:middle;margin-right:.375rem">
+          <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+        </svg>
+        Execute — <span id="execTarget"></span>
+      </span>
+      <button class="modal-close" onclick="hideExec()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:.875rem">
+      <div class="form-group">
+        <label class="form-label">Command</label>
+        <input id="execCmd" class="form-input" placeholder="e.g. uname -a" style="font-family:'JetBrains Mono',Consolas,monospace;font-size:.85rem" autofocus>
+      </div>
+      <div class="form-group" id="execPassGroup" style="display:none">
+        <label class="form-label">Key passphrase (if required)</label>
+        <input id="execPass" type="password" class="form-input" placeholder="passphrase">
+      </div>
+      <pre id="execOutput" class="terminal" style="display:none"></pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="hideExec()">Cancel</button>
+      <button class="btn btn-success" id="execRunBtn" onclick="runExec()">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Run
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Install modal -->
+<div id="installModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <span class="modal-title">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:middle;margin-right:.375rem">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Install Agent — <span id="installTarget"></span>
+      </span>
+      <button class="modal-close" onclick="hideInstall()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:.875rem">
+      <div class="grid grid-2-fixed gap-3">
+        <div class="form-group">
+          <label class="form-label">New OS username</label>
+          <input id="installUser" class="form-input" value="mvmuser" placeholder="mvmuser">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Install directory</label>
+          <input id="installDir" class="form-input" value="/opt/mvm" placeholder="/opt/mvm" style="font-family:'JetBrains Mono',Consolas,monospace;font-size:.85rem">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">New user password <span class="text-subtle">(optional)</span></label>
+        <input id="installPassword" type="password" class="form-input" placeholder="leave blank to skip">
+      </div>
+      <div class="form-group" id="installPassGroup" style="display:none">
+        <label class="form-label">SSH key passphrase <span class="text-subtle">(if required)</span></label>
+        <input id="installPassphrase" type="password" class="form-input" placeholder="passphrase">
+      </div>
+      <div class="form-group">
+        <label class="form-label">
+          Sudo password
+          <span class="text-subtle">(leave blank if root or NOPASSWD sudo)</span>
+        </label>
+        <input id="installSudoPass" type="password" class="form-input" placeholder="sudo password for the SSH user">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.5rem">
+        <label class="checkbox-row">
+          <input type="checkbox" id="installSudo"> Give sudo privileges to new user
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="installRemember"> Remember SSH key passphrase for session
+        </label>
+      </div>
+      <pre id="installOutput" class="terminal" style="display:none"></pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="hideInstall()">Cancel</button>
+      <button class="btn btn-indigo" id="installRunBtn" onclick="runInstall()">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Install
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+// ── State ──────────────────────────────────────────
+let currentExecTarget = null;
+let currentInstallTarget = null;
+let metricsChart = null;
+let CREDS = [];
+
+async function loadCreds() {
+  try { CREDS = await (await fetch('/api/credentials')).json(); } catch(_) {}
+}
+window.addEventListener('DOMContentLoaded', loadCreds);
+
+// ── Metrics ────────────────────────────────────────
+async function fetchMetrics(name) {
+  document.getElementById('metricsTarget').textContent = name;
+  const body = document.getElementById('metricsBody');
+  body.innerHTML = '<div class="flex items-center justify-center gap-2 text-muted" style="padding:2rem 0"><span class="spinner"></span> Loading metrics…</div>';
+  document.getElementById('metricsModal').classList.remove('hidden');
+
+  let data;
+  try {
+    data = await (await fetch(`/vps/${enc(name)}/metrics`)).json();
+  } catch(e) {
+    body.innerHTML = `<p class="alert alert-error">Failed to load metrics: ${e.message}</p>`;
+    return;
+  }
+
+  const labels = [], values = [], colors = [];
+  const palette = ['#58a6ff','#3fb950','#f85149','#d29922'];
+
+  const loadVal = data.load?.out?.trim().split(' ')[0];
+  if (loadVal) { labels.push('Load avg (1m)'); values.push(+loadVal); colors.push(palette[0]); }
+
+  const memLines = data.mem?.out?.split('\n') || [];
+  for (const ln of memLines) {
+    if (ln.toLowerCase().startsWith('mem')) {
+      const p = ln.split(/\s+/).filter(Boolean);
+      const t = +p[1], u = +p[2];
+      if (t > 0) { labels.push('Memory %'); values.push(Math.round(u / t * 100)); colors.push(palette[1]); }
+      break;
+    }
+  }
+
+  const dfMatch = data.df?.out?.match(/(\d+)%/);
+  if (dfMatch) { labels.push('Disk %'); values.push(+dfMatch[1]); colors.push(palette[2]); }
+
+  const cpuMatch = data.cpu?.out?.match(/([0-9.]+)%?id/);
+  if (cpuMatch) { labels.push('CPU %'); values.push(Math.round(100 - +cpuMatch[1])); colors.push(palette[3]); }
+
+  // Build HTML
+  const rows = labels.map((l, i) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--border-light)">
+      <span class="text-sm text-muted">${l}</span>
+      <span class="font-semibold" style="color:${colors[i]}">${values[i]}${l.includes('%') ? '%' : ''}</span>
+    </div>`).join('');
+
+  const canvasId = 'metricsCanvas';
+  body.innerHTML = labels.length
+    ? `${rows}<canvas id="${canvasId}" style="margin-top:1.25rem;max-height:180px"></canvas>`
+    : `<p class="text-muted text-sm" style="text-align:center;padding:1rem">No parseable metrics returned</p>`;
+
+  if (labels.length) {
+    if (metricsChart) metricsChart.destroy();
+    metricsChart = new Chart(document.getElementById(canvasId).getContext('2d'), {
+      type: 'bar',
+      data: { labels, datasets: [{ data: values, backgroundColor: colors, borderRadius: 6, borderSkipped: false }] },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+          y: { beginAtZero: true, max: 100, ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+        }
+      }
+    });
+  }
+}
+function hideMetrics() {
+  document.getElementById('metricsModal').classList.add('hidden');
+  if (metricsChart) { metricsChart.destroy(); metricsChart = null; }
+}
+
+// ── Logs ───────────────────────────────────────────
+async function fetchLogs(name) {
+  document.getElementById('logsTarget').textContent = name;
+  const out = document.getElementById('logsOutput');
+  out.textContent = 'Loading…';
+  document.getElementById('logsModal').classList.remove('hidden');
+  try {
+    const data = await (await fetch(`/vps/${enc(name)}/logs?lines=50`)).json();
+    out.textContent = data.out || data.err || JSON.stringify(data, null, 2);
+  } catch(e) {
+    out.textContent = `Error: ${e.message}`;
+  }
+}
+function hideLogs() { document.getElementById('logsModal').classList.add('hidden'); }
+
+// ── Exec ───────────────────────────────────────────
+function showExec(name) {
+  currentExecTarget = name;
+  document.getElementById('execTarget').textContent = name;
+  document.getElementById('execCmd').value = '';
+  document.getElementById('execOutput').style.display = 'none';
+  document.getElementById('execOutput').textContent = '';
+
+  // Show passphrase field only if the cred uses key auth
+  const cred = CREDS.find(c => c.name === name);
+  document.getElementById('execPassGroup').style.display = cred?.auth_type === 'key' ? '' : 'none';
+
+  document.getElementById('execModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('execCmd').focus(), 50);
+
+  document.getElementById('execCmd').onkeydown = e => { if (e.key === 'Enter') runExec(); };
+}
+async function runExec() {
+  const name = currentExecTarget;
+  const cmd = document.getElementById('execCmd').value.trim();
+  if (!cmd) return;
+  const pass = document.getElementById('execPass')?.value;
+  const out = document.getElementById('execOutput');
+  const btn = document.getElementById('execRunBtn');
+
+  out.style.display = 'block';
+  out.textContent = '$ ' + cmd + '\n\nRunning…';
+  btn.disabled = true;
+  try {
+    const data = await (await fetch(`/vps/${enc(name)}/exec`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ cmd, passphrase: pass || undefined })
+    })).json();
+    out.textContent = '$ ' + cmd + '\n\n' + (data.out || '') + (data.err ? '\n[stderr]\n' + data.err : '') + (data.error ? '\n[error] ' + data.error : '');
+  } catch(e) {
+    out.textContent = 'Request failed: ' + e.message;
+  }
+  btn.disabled = false;
+}
+function hideExec() { document.getElementById('execModal').classList.add('hidden'); currentExecTarget = null; }
+
+// ── Install ────────────────────────────────────────
+function showInstall(name) {
+  currentInstallTarget = name;
+  document.getElementById('installTarget').textContent = name;
+  document.getElementById('installOutput').style.display = 'none';
+  document.getElementById('installOutput').textContent = '';
+
+  const cred = CREDS.find(c => c.name === name);
+  document.getElementById('installPassGroup').style.display = cred?.auth_type === 'key' ? '' : 'none';
+
+  document.getElementById('installModal').classList.remove('hidden');
+}
+async function runInstall() {
+  const name = currentInstallTarget;
+  const out = document.getElementById('installOutput');
+  const btn = document.getElementById('installRunBtn');
+  out.style.display = 'block';
+  out.textContent = 'Installing…';
+  btn.disabled = true;
+  try {
+    const body = {
+      new_user:      document.getElementById('installUser').value,
+      install_dir:   document.getElementById('installDir').value,
+      new_password:  document.getElementById('installPassword').value || undefined,
+      passphrase:    document.getElementById('installPassphrase').value || undefined,
+      sudo_password: document.getElementById('installSudoPass').value || undefined,
+      give_sudo:     document.getElementById('installSudo').checked,
+      remember_pass: document.getElementById('installRemember').checked,
+    };
+    const data = await (await fetch(`/vps/${enc(name)}/install`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    })).json();
+    let output = '';
+    if (data.out) output += data.out.trimEnd();
+    if (data.err) output += (output ? '\n\n[stderr]\n' : '') + data.err.trimEnd();
+    if (data.error) output += (output ? '\n\n' : '') + '[error] ' + data.error;
+    out.textContent = output || JSON.stringify(data, null, 2);
+  } catch(e) {
+    out.textContent = 'Request failed: ' + e.message;
+  }
+  btn.disabled = false;
+}
+function hideInstall() { document.getElementById('installModal').classList.add('hidden'); currentInstallTarget = null; }
+
+// ── Helpers ────────────────────────────────────────
+function enc(s) { return encodeURIComponent(s); }
+
+// Close modals on backdrop click
+['metricsModal','logsModal','execModal','installModal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => {
+    if (e.target.id === id) {
+      if (id === 'metricsModal') hideMetrics();
+      else if (id === 'logsModal') hideLogs();
+      else if (id === 'execModal') hideExec();
+      else hideInstall();
+    }
+  });
+});
+
+// Close on Escape
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!document.getElementById('metricsModal').classList.contains('hidden')) hideMetrics();
+  else if (!document.getElementById('logsModal').classList.contains('hidden')) hideLogs();
+  else if (!document.getElementById('execModal').classList.contains('hidden')) hideExec();
+  else if (!document.getElementById('installModal').classList.contains('hidden')) hideInstall();
+});
+</script>
+{% endblock %}

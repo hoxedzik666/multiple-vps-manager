@@ -1,0 +1,1447 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — VPS Manager{% endblock %}
+
+{% block head %}
+<style>
+/* ── VPS Detail extras ─────────────────────────────── */
+.vps-header { display:flex; align-items:center; gap:1rem; margin-bottom:.75rem; flex-wrap:wrap; }
+.vps-title  { font-size:1.2rem; font-weight:700; }
+.vps-sub    { font-size:.8rem; color:var(--text-muted); font-family:'JetBrains Mono',monospace; margin-top:.125rem; }
+
+.action-bar { display:flex; align-items:center; justify-content:flex-end; gap:.5rem; margin-bottom:1rem; flex-wrap:wrap; }
+
+/* ── Tabs ── */
+.tab-bar  { display:flex; gap:.25rem; border-bottom:1px solid var(--border); margin-bottom:1.5rem; overflow-x:auto; }
+.tab-btn  { padding:.5rem .875rem; border:none; background:none; cursor:pointer;
+            color:var(--text-muted); font-size:.8125rem; font-weight:500; white-space:nowrap;
+            border-bottom:2px solid transparent; margin-bottom:-1px;
+            display:flex; align-items:center; gap:.35rem; transition:color .15s, border-color .15s; }
+.tab-btn:hover  { color:var(--text); }
+.tab-btn.active { color:var(--blue); border-bottom-color:var(--blue); }
+.tab-pane       { display:none; }
+.tab-pane.active{ display:block; }
+
+/* ── Gauge cards ── */
+.gauge-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-bottom:1rem; }
+@media(max-width:640px){ .gauge-grid{ grid-template-columns:1fr; } }
+.gauge-card { background:var(--surface); border:1px solid var(--border); border-radius:.75rem;
+              padding:1.25rem; display:flex; flex-direction:column; align-items:center; gap:.625rem; transition:border-color .15s; }
+.gauge-card:hover{ border-color:#484f58; }
+.gauge-wrap { position:relative; width:108px; height:108px; }
+.gauge-svg  { width:108px; height:108px; transform:rotate(-90deg); }
+.gauge-bg   { fill:none; stroke:var(--surface-3); stroke-width:4; }
+.gauge-fill { fill:none; stroke-width:4; stroke-linecap:round; stroke-dasharray:0 100;
+              transition:stroke-dasharray .65s cubic-bezier(.4,0,.2,1), stroke .3s; }
+.gauge-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.gauge-pct  { font-size:1.4rem; font-weight:700; line-height:1; }
+.gauge-unit { font-size:.6rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; }
+.gauge-name { font-size:.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; }
+.gauge-det  { font-size:.72rem; color:var(--text-subtle); text-align:center; }
+
+/* ── Info chips ── */
+.info-row  { display:flex; gap:1rem; margin-bottom:1rem; flex-wrap:wrap; }
+.info-chip { background:var(--surface); border:1px solid var(--border); border-radius:.625rem;
+             padding:.625rem 1rem; display:flex; flex-direction:column; gap:.25rem; flex:1; min-width:120px; }
+.chip-lbl  { font-size:.6875rem; color:var(--text-subtle); text-transform:uppercase; letter-spacing:.05em; }
+.chip-val  { font-size:.9375rem; font-weight:600; font-family:'JetBrains Mono',monospace; }
+
+/* ── Disk bars ── */
+.disk-list { display:flex; flex-direction:column; gap:.75rem; }
+.disk-row  { display:flex; flex-direction:column; gap:.35rem; }
+.disk-hdr  { display:flex; justify-content:space-between; font-size:.8125rem; }
+.disk-mnt  { font-family:'JetBrains Mono',monospace; }
+.disk-bar  { height:6px; border-radius:3px; background:var(--surface-3); }
+.disk-fill { height:100%; border-radius:3px; transition:width .6s; }
+
+/* ── Tables ── */
+.data-table { width:100%; border-collapse:collapse; font-size:.8125rem; }
+.data-table th { text-align:left; padding:.5rem .75rem; font-size:.6875rem; font-weight:600;
+                 text-transform:uppercase; letter-spacing:.05em; color:var(--text-subtle);
+                 border-bottom:1px solid var(--border-light); white-space:nowrap; }
+.data-table td { padding:.5rem .75rem; border-bottom:1px solid var(--border-light); vertical-align:middle; }
+.data-table tr:last-child td { border-bottom:none; }
+.data-table tr:hover td { background:var(--surface-2); }
+.mono { font-family:'JetBrains Mono',monospace; }
+.num  { font-family:'JetBrains Mono',monospace; }
+
+/* ── Docker status ── */
+.d-up   { background:var(--green-dim); color:var(--green); border:1px solid #2ea04333;
+          border-radius:9999px; padding:.1rem .5rem; font-size:.6875rem; font-weight:600; display:inline-block; }
+.d-down { background:var(--red-dim);   color:var(--red);   border:1px solid #da363033;
+          border-radius:9999px; padding:.1rem .5rem; font-size:.6875rem; font-weight:600; display:inline-block; }
+
+/* ── Refresh controls ── */
+.refresh-bar { display:flex; align-items:center; justify-content:flex-end; gap:.75rem; margin-bottom:1rem; flex-wrap:wrap; }
+.refresh-lbl { font-size:.8125rem; color:var(--text-muted); }
+.ctrl-select { padding:.25rem .5rem; border-radius:.375rem; background:var(--surface-2);
+               border:1px solid var(--border); color:var(--text); font-size:.8125rem; }
+
+/* ── File browser ── */
+.breadcrumb { display:flex; align-items:center; gap:.25rem; flex-wrap:wrap; padding:.625rem 1.25rem;
+              border-bottom:1px solid var(--border-light); font-size:.8125rem; }
+.bc-sep { color:var(--text-subtle); }
+.bc-link{ background:none; border:none; cursor:pointer; color:var(--blue); padding:.1rem .25rem;
+          border-radius:.25rem; font-size:.8125rem; }
+.bc-link:hover { background:var(--surface-3); }
+.bc-cur { font-weight:600; color:var(--text); }
+.file-icon-dir  { color:var(--yellow); flex-shrink:0; }
+.file-icon-file { color:var(--text-subtle); flex-shrink:0; }
+.dl-btn { background:var(--surface-3); border:none; border-radius:.375rem; padding:.2rem .5rem;
+          cursor:pointer; color:var(--text-muted); font-size:.75rem; text-decoration:none;
+          display:inline-flex; align-items:center; gap:.2rem; }
+.dl-btn:hover { background:var(--blue-dim); color:var(--blue); }
+
+/* ── Audit findings ── */
+.finding-card { border:1px solid var(--border-light); border-radius:.625rem; margin-bottom:.625rem; overflow:hidden; }
+.finding-hdr  { display:flex; align-items:center; gap:.625rem; padding:.625rem 1rem; background:var(--surface-2); flex-wrap:wrap; }
+.finding-body { padding:.625rem 1rem; font-size:.8125rem; color:var(--text-muted); white-space:pre-wrap;
+                font-family:'JetBrains Mono',monospace; border-top:1px solid var(--border-light);
+                max-height:8rem; overflow:auto; }
+.finding-fix  { padding:.5rem 1rem; font-size:.8125rem; border-top:1px solid var(--border-light);
+                background:rgba(88,166,255,.04); }
+
+/* ── Audit summary ── */
+.audit-summary { display:flex; gap:1rem; background:var(--surface-2); border-radius:.75rem;
+                 padding:1rem 1.25rem; margin-bottom:1.25rem; flex-wrap:wrap; align-items:center; }
+.sev-badge { display:inline-flex; align-items:center; padding:.125rem .5rem; border-radius:9999px;
+             font-size:.6875rem; font-weight:700; }
+
+/* ── WAF overview cards ── */
+.waf-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:.875rem; margin-bottom:1rem; }
+@media(max-width:640px){ .waf-grid{ grid-template-columns:repeat(2,1fr); } }
+.waf-card { background:var(--surface); border:1px solid var(--border); border-radius:.75rem;
+            padding:1rem; display:flex; flex-direction:column; gap:.25rem; }
+.waf-num  { font-size:1.75rem; font-weight:700; line-height:1; }
+.waf-lbl  { font-size:.6875rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; }
+
+/* ── Skeleton ── */
+.skel { background:var(--surface-2); border-radius:.375rem; animation:skel 1.5s ease-in-out infinite; }
+@keyframes skel { 0%,100%{opacity:.5} 50%{opacity:1} }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ── Header ───────────────────────────────── -->
+<div class="vps-header">
+  <a href="/" class="btn btn-ghost btn-sm" style="flex-shrink:0">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    Dashboard
+  </a>
+  <div style="height:1px;flex:1;min-width:40px;background:var(--border)"></div>
+  <div>
+    <div class="flex items-center gap-2">
+      <span class="status-dot offline" id="header-dot"></span>
+      <h1 class="vps-title">{{ name }}</h1>
+      {% if auth_type == 'key' %}<span class="badge badge-yellow">key</span>
+      {% else %}<span class="badge badge-blue">password</span>{% endif %}
+    </div>
+    <div class="vps-sub">{{ host }}</div>
+  </div>
+</div>
+
+<!-- ── Action bar ────────────────────────────── -->
+<div class="action-bar">
+  <button class="btn btn-ghost btn-sm" onclick="openClearCache()">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/>
+    </svg>
+    Clear Cache
+  </button>
+  <button class="btn btn-danger btn-sm" onclick="openRestart()">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <polyline points="23 4 23 10 17 10"/>
+      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+    </svg>
+    Restart
+  </button>
+</div>
+
+<!-- ── Tab bar ───────────────────────────────── -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('metrics',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    Metrics
+  </button>
+  <button class="tab-btn" onclick="switchTab('logs',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    Logs
+  </button>
+  <button class="tab-btn" onclick="switchTab('exec',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+    Execute
+  </button>
+  <button class="tab-btn" onclick="switchTab('files',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    File Browser
+  </button>
+  <button class="tab-btn" onclick="switchTab('audit',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    Security Audit
+  </button>
+  <button class="tab-btn" onclick="switchTab('network',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/><circle cx="12" cy="12" r="9"/></svg>
+    Network Status
+  </button>
+  <button class="tab-btn" onclick="switchTab('waf',this)">
+    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    WAF Controller
+  </button>
+</div>
+
+
+<!-- ══════════════════════ METRICS ══════════════════════ -->
+<div id="pane-metrics" class="tab-pane active">
+
+  <div class="refresh-bar">
+    <span class="refresh-lbl" id="last-updated"></span>
+    <select class="ctrl-select" id="refresh-interval" onchange="setAutoRefresh()">
+      <option value="0">Manual</option>
+      <option value="5000">5 s</option>
+      <option value="10000" selected>10 s</option>
+      <option value="30000">30 s</option>
+      <option value="60000">60 s</option>
+    </select>
+    <button class="btn btn-ghost btn-sm" onclick="loadMetrics()" id="refresh-btn">
+      <svg id="refresh-icon" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+      Refresh
+    </button>
+  </div>
+
+  <div class="gauge-grid">
+    <div class="gauge-card">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 36 36">
+          <circle class="gauge-bg" cx="18" cy="18" r="15.9"/>
+          <circle class="gauge-fill" cx="18" cy="18" r="15.9" id="g-cpu"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="v-cpu" style="color:var(--green)">–</span>
+          <span class="gauge-unit">CPU</span>
+        </div>
+      </div>
+      <span class="gauge-name">Processor</span>
+      <span class="gauge-det" id="d-cpu">–</span>
+    </div>
+
+    <div class="gauge-card">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 36 36">
+          <circle class="gauge-bg" cx="18" cy="18" r="15.9"/>
+          <circle class="gauge-fill" cx="18" cy="18" r="15.9" id="g-ram"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="v-ram" style="color:var(--blue)">–</span>
+          <span class="gauge-unit">RAM</span>
+        </div>
+      </div>
+      <span class="gauge-name">Memory</span>
+      <span class="gauge-det" id="d-ram">–</span>
+    </div>
+
+    <div class="gauge-card">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 36 36">
+          <circle class="gauge-bg" cx="18" cy="18" r="15.9"/>
+          <circle class="gauge-fill" cx="18" cy="18" r="15.9" id="g-disk"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="v-disk" style="color:var(--purple)">–</span>
+          <span class="gauge-unit">DISK</span>
+        </div>
+      </div>
+      <span class="gauge-name">Root Disk</span>
+      <span class="gauge-det" id="d-disk">–</span>
+    </div>
+  </div>
+
+  <div class="info-row">
+    <div class="info-chip">
+      <span class="chip-lbl">Load avg (1m / 5m / 15m)</span>
+      <span class="chip-val"><span id="v-load1">–</span> <span style="color:var(--text-muted);font-weight:400">/</span> <span id="v-load5" style="font-size:.85rem;color:var(--text-muted)">–</span> <span style="color:var(--text-muted);font-weight:400">/</span> <span id="v-load15" style="font-size:.85rem;color:var(--text-muted)">–</span></span>
+    </div>
+    <div class="info-chip">
+      <span class="chip-lbl">Uptime</span>
+      <span class="chip-val" id="v-uptime">–</span>
+    </div>
+  </div>
+
+  <div class="card mb-4" id="disk-section" style="display:none">
+    <div class="card-header">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+      </svg>
+      <span class="card-title">Disk Usage — All Partitions</span>
+    </div>
+    <div class="card-body"><div class="disk-list" id="disk-list"></div></div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header" style="justify-content:space-between">
+      <div class="flex items-center gap-2">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span class="card-title">Processes</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="proc-count" class="badge badge-blue text-xs">–</span>
+        <button class="btn btn-ghost btn-sm" onclick="sortProcs('cpu')" title="Sort CPU">CPU <span id="sort-cpu">↓</span></button>
+        <button class="btn btn-ghost btn-sm" onclick="sortProcs('mem')" title="Sort MEM">MEM <span id="sort-mem"></span></button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="data-table">
+        <thead><tr><th>PID</th><th>User</th><th>CPU%</th><th>MEM%</th><th>RSS</th><th>Command</th></tr></thead>
+        <tbody id="proc-body"><tr><td colspan="6" style="text-align:center;padding:1.5rem;color:var(--text-subtle)"><span class="spinner" style="display:inline-block"></span></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header" style="justify-content:space-between">
+      <div class="flex items-center gap-2">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        <span class="card-title">Docker Containers</span>
+      </div>
+      <span id="docker-count" class="badge badge-blue text-xs">–</span>
+    </div>
+    <div id="docker-body"><div style="text-align:center;padding:1.5rem;color:var(--text-subtle)"><span class="spinner" style="display:inline-block"></span></div></div>
+  </div>
+
+</div><!-- /metrics -->
+
+
+<!-- ══════════════════════ NETWORK STATUS ══════════════════════ -->
+<div id="pane-network" class="tab-pane">
+  <div class="refresh-bar">
+    <span class="refresh-lbl" id="network-updated"></span>
+    <button class="btn btn-ghost btn-sm" onclick="loadNetwork()" id="network-refresh-btn">
+      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+      Refresh
+    </button>
+  </div>
+
+  <div class="gauge-grid">
+    <div class="gauge-card">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 36 36">
+          <circle class="gauge-bg" cx="18" cy="18" r="15.9"/>
+          <circle class="gauge-fill" cx="18" cy="18" r="15.9" id="g-net-rx"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="v-net-rx">–</span>
+          <span class="gauge-unit">RX</span>
+        </div>
+      </div>
+      <span class="gauge-name">Download</span>
+      <span class="gauge-det" id="d-net-rx">–</span>
+    </div>
+    <div class="gauge-card">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 36 36">
+          <circle class="gauge-bg" cx="18" cy="18" r="15.9"/>
+          <circle class="gauge-fill" cx="18" cy="18" r="15.9" id="g-net-tx"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="v-net-tx">–</span>
+          <span class="gauge-unit">TX</span>
+        </div>
+      </div>
+      <span class="gauge-name">Upload</span>
+      <span class="gauge-det" id="d-net-tx">–</span>
+    </div>
+    <div class="gauge-card">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 36 36">
+          <circle class="gauge-bg" cx="18" cy="18" r="15.9"/>
+          <circle class="gauge-fill" cx="18" cy="18" r="15.9" id="g-net-conn"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="v-net-conn">–</span>
+          <span class="gauge-unit">CONN</span>
+        </div>
+      </div>
+      <span class="gauge-name">Active Connections</span>
+      <span class="gauge-det" id="d-net-conn">–</span>
+    </div>
+  </div>
+
+  <div class="info-row">
+    <div class="info-chip">
+      <span class="chip-lbl">Total RX</span>
+      <span class="chip-val" id="v-net-total-rx">–</span>
+    </div>
+    <div class="info-chip">
+      <span class="chip-lbl">Total TX</span>
+      <span class="chip-val" id="v-net-total-tx">–</span>
+    </div>
+    <div class="info-chip">
+      <span class="chip-lbl">Interfaces</span>
+      <span class="chip-val" id="v-net-ifaces">–</span>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h7M14 12h7M12 3v7M12 14v7"/></svg>
+      <span class="card-title">Interface Usage</span>
+    </div>
+    <div class="card-body" id="net-interfaces">Loading network details…</div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg>
+      <span class="card-title">Docker Network Topology</span>
+    </div>
+    <div class="card-body" id="docker-networks">Click refresh to load Docker network topology.</div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════ LOGS ══════════════════════ -->
+<div id="pane-logs" class="tab-pane">
+  <div class="card">
+    <div class="card-header" style="justify-content:space-between">
+      <div class="flex items-center gap-2">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span class="card-title">System Logs</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <select id="log-lines" class="ctrl-select"><option value="50">50 lines</option><option value="100">100</option><option value="200">200</option><option value="500">500</option></select>
+        <button class="btn btn-ghost btn-sm" onclick="loadLogs()">Fetch</button>
+      </div>
+    </div>
+    <div class="card-body"><pre id="log-output" class="terminal tall" style="min-height:10rem">Click "Fetch" to load logs…</pre></div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════ EXECUTE ══════════════════════ -->
+<div id="pane-exec" class="tab-pane">
+  <div class="card">
+    <div class="card-header">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      <span class="card-title">Execute Command</span>
+    </div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:.875rem">
+      <div class="flex gap-2">
+        <input id="exec-cmd" class="form-input flex-1" placeholder="e.g.  systemctl status nginx" style="font-family:'JetBrains Mono',monospace;font-size:.875rem">
+        <button class="btn btn-success" onclick="runCmd()" id="exec-btn">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Run
+        </button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:.375rem">
+        {% for label, cmd in [('uptime','uptime'),('free -h','free -h'),('df -h','df -h'),('who','who'),('last -5','last -5'),('ps -aux --sort=-%cpu | head -10','ps aux --sort=-%cpu | head -10'),('journalctl -n 20 --no-pager','journalctl -n 20 --no-pager'),('docker ps','docker ps'),('ss -tlnp','ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null'),('lsblk','lsblk')] %}
+        <button class="btn btn-ghost btn-sm" onclick="quickCmd({{ cmd|tojson }})">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <pre id="exec-output" class="terminal tall" style="min-height:6rem;display:none"></pre>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════ FILE BROWSER ══════════════════════ -->
+<div id="pane-files" class="tab-pane">
+  <div class="card">
+    <div class="card-header" style="justify-content:space-between">
+      <div class="flex items-center gap-2">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span class="card-title">File Browser (SFTP)</span>
+      </div>
+      <div class="flex gap-2">
+        <button class="btn btn-ghost btn-sm" onclick="goUp()">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+          Up
+        </button>
+        <button class="btn btn-ghost btn-sm" onclick="loadFiles(currentPath)">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+    <!-- Breadcrumb -->
+    <div class="breadcrumb" id="breadcrumb">
+      <button class="bc-link" onclick="loadFiles('/')">/</button>
+    </div>
+    <!-- File list -->
+    <div id="file-unavailable" style="display:none">
+      <div class="empty-state" style="padding:2rem;flex-direction:column">
+        <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="color:var(--yellow)">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <p class="font-medium" style="color:var(--yellow)">SFTP not available</p>
+        <p id="file-unavailable-msg" class="text-sm text-muted mt-1" style="text-align:center;max-width:26rem"></p>
+        <p class="text-sm text-muted mt-3">To enable, add this to <code>/etc/ssh/sshd_config</code>:</p>
+        <code class="terminal" style="margin-top:.5rem;padding:.5rem .75rem;display:block">Subsystem sftp /usr/lib/openssh/sftp-server</code>
+        <button class="btn btn-primary btn-sm mt-3" onclick="enableSftp()">Enable SFTP automatically</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto" id="file-table-wrap">
+      <table class="data-table" id="file-table">
+        <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th>Permissions</th><th></th></tr></thead>
+        <tbody id="file-body">
+          <tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--text-subtle)">
+            Click "Refresh" to browse the root directory
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════ SECURITY AUDIT ══════════════════════ -->
+<div id="pane-audit" class="tab-pane">
+  <!-- Intro screen -->
+  <div id="audit-intro">
+    <div class="card">
+      <div class="card-header">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="card-title">Internal Security Audit</span>
+      </div>
+      <div class="card-body" style="max-width:38rem;display:flex;flex-direction:column;gap:1rem">
+        <p class="text-muted text-sm">The audit will analyze this server for common security issues:</p>
+        <ul class="text-sm text-muted" style="list-style:disc;padding-left:1.25rem;display:flex;flex-direction:column;gap:.35rem">
+          <li>SSH configuration (PermitRootLogin, PasswordAuthentication, MaxAuthTries…)</li>
+          <li>Brute-force attempts — count &amp; top attacking IPs (last 24 h)</li>
+          <li>Firewall status (ufw / iptables)</li>
+          <li>fail2ban presence and configuration</li>
+          <li>Shell user accounts and extra root UID=0 accounts</li>
+          <li>Unusual SUID files outside standard paths</li>
+          <li>World-writable files in <code>/etc</code></li>
+          <li>Automatic security updates configuration</li>
+          <li>Sensitive database ports exposed to the internet</li>
+        </ul>
+        <div class="alert alert-error" style="font-size:.8rem">
+          <strong>Read-only:</strong> the audit only reads system state — no changes are made to the server.
+        </div>
+        <div>
+          <button class="btn btn-primary" onclick="startAudit()">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Run Security Audit
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="audit-loading" style="display:none">
+    <div class="card">
+      <div class="card-body" style="text-align:center;padding:3rem;display:flex;flex-direction:column;align-items:center;gap:1rem">
+        <span class="spinner" style="width:2rem;height:2rem;border-width:3px"></span>
+        <p class="text-muted">Running security checks… this may take up to 60 seconds</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="audit-results" style="display:none">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-semibold text-lg">Audit Results</h2>
+      <button class="btn btn-ghost btn-sm" onclick="resetAudit()">Run Again</button>
+    </div>
+    <div id="audit-summary" class="audit-summary"></div>
+    <div id="audit-findings"></div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════ WAF CONTROLLER ══════════════════════ -->
+<div id="pane-waf" class="tab-pane">
+  <div class="refresh-bar">
+    <span class="refresh-lbl" id="waf-updated"></span>
+    <button class="btn btn-ghost btn-sm" onclick="loadWaf()" id="waf-refresh-btn">
+      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+      Refresh
+    </button>
+  </div>
+
+  <!-- Stats row -->
+  <div class="waf-grid">
+    <div class="waf-card">
+      <span class="waf-num" id="w-conns" style="color:var(--blue)">–</span>
+      <span class="waf-lbl">Active Connections</span>
+    </div>
+    <div class="waf-card">
+      <span class="waf-num" id="w-blocked" style="color:var(--red)">–</span>
+      <span class="waf-lbl">Blocked IPs</span>
+    </div>
+    <div class="waf-card">
+      <span class="waf-num" id="w-suspicious" style="color:var(--yellow)">–</span>
+      <span class="waf-lbl">Suspicious Requests</span>
+    </div>
+    <div class="waf-card">
+      <span class="waf-num" id="w-ssh-fails" style="color:var(--purple)">–</span>
+      <span class="waf-lbl">SSH Fail Lines</span>
+    </div>
+  </div>
+
+  <div class="grid gap-4" style="grid-template-columns:1fr 1fr">
+
+    <!-- Top IPs -->
+    <div class="card">
+      <div class="card-header">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span class="card-title">Top IP Addresses</span>
+      </div>
+      <div id="waf-top-ips">
+        <div class="empty-state" style="padding:1.5rem"><p class="text-sm">Click Refresh</p></div>
+      </div>
+    </div>
+
+    <!-- Error codes -->
+    <div class="card">
+      <div class="card-header">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span class="card-title">HTTP Error Codes</span>
+      </div>
+      <div id="waf-errors">
+        <div class="empty-state" style="padding:1.5rem"><p class="text-sm">Click Refresh</p></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Fail2ban jails -->
+  <div class="card mt-4">
+    <div class="card-header" style="justify-content:space-between">
+      <div class="flex items-center gap-2">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span class="card-title">Fail2ban</span>
+      </div>
+      <span id="f2b-status-badge" class="badge badge-yellow">–</span>
+    </div>
+    <div id="waf-f2b" class="card-body">
+      <div class="empty-state" style="padding:1rem"><p class="text-sm">Click Refresh</p></div>
+    </div>
+  </div>
+
+  <!-- Suspicious requests -->
+  <div class="card mt-4">
+    <div class="card-header">
+      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span class="card-title">Suspicious Requests (SQL injection, XSS, traversal…)</span>
+    </div>
+    <div id="waf-suspicious">
+      <div class="empty-state" style="padding:1.5rem"><p class="text-sm">Click Refresh</p></div>
+    </div>
+  </div>
+
+  <!-- SSH fails + UFW blocks side by side -->
+  <div class="grid gap-4 mt-4" style="grid-template-columns:1fr 1fr">
+    <div class="card">
+      <div class="card-header">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 2H3v16h5v4l4-4h5l4-4V2zm-10 9V7m0 7v.01"/></svg>
+        <span class="card-title">Recent SSH Failures</span>
+      </div>
+      <div id="waf-ssh" class="card-body">
+        <div class="empty-state" style="padding:1rem"><p class="text-sm">Click Refresh</p></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="card-title">UFW Blocks</span>
+      </div>
+      <div id="waf-ufw" class="card-body">
+        <div class="empty-state" style="padding:1rem"><p class="text-sm">Click Refresh</p></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /waf -->
+
+
+<!-- ══════════════════════ MODALS ══════════════════════ -->
+
+<!-- Sudo password modal (reused by Clear Cache & Restart) -->
+<div id="sudo-modal" class="modal-overlay hidden">
+  <div class="modal" style="max-width:22rem">
+    <div class="modal-header">
+      <span class="modal-title" id="sudo-modal-title">Sudo password</span>
+      <button class="modal-close" onclick="closeSudoModal()">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:.875rem">
+      <p class="text-sm text-muted" id="sudo-modal-desc"></p>
+      <div class="form-group">
+        <label class="form-label">Sudo password <span class="text-subtle">(leave blank if root or NOPASSWD)</span></label>
+        <input id="sudo-modal-pass" type="password" class="form-input" placeholder="password">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeSudoModal()">Cancel</button>
+      <button class="btn btn-primary" id="sudo-modal-confirm" onclick="executeSudoAction()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Clear cache result modal -->
+<div id="cache-result-modal" class="modal-overlay hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <span class="modal-title">Cache Cleared</span>
+      <button class="modal-close" onclick="document.getElementById('cache-result-modal').classList.add('hidden')">✕</button>
+    </div>
+    <div class="modal-body"><pre id="cache-output" class="terminal tall"></pre></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="document.getElementById('cache-result-modal').classList.add('hidden')">Close</button></div>
+  </div>
+</div>
+
+<div id="container-browser-modal" class="modal-overlay hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="container-browser-title">Container Browser</div>
+        <div class="text-sm text-muted" id="container-browser-path" style="margin-top:.25rem"></div>
+      </div>
+      <button class="modal-close" onclick="closeContainerBrowser()">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:1rem">
+      <div class="breadcrumb" id="container-browser-breadcrumb"></div>
+      <div style="overflow-x:auto">
+        <table class="data-table" id="container-browser-table">
+          <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Modified</th><th></th></tr></thead>
+          <tbody id="container-browser-body"><tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--text-subtle)">Select a container file path to browse.</td></tr></tbody>
+        </table>
+      </div>
+      <div>
+        <div class="info-chip" style="margin-bottom:.75rem"><span class="chip-lbl">File preview</span></div>
+        <pre id="container-browser-output" class="terminal tall"></pre>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeContainerBrowser()">Close</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+const VPS_NAME = {{ name | tojson }};
+const COLORS = { green:'#3fb950', blue:'#58a6ff', yellow:'#d29922', red:'#f85149', purple:'#a371f7' };
+let _procs = [], _sortKey = 'cpu', _sortDir = { cpu:-1, mem:-1 };
+let _refreshTimer = null;
+let currentPath = '/';
+let _sudoAction = null;
+
+// ── Tabs ──────────────────────────────────────────
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('pane-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (id === 'files' && currentPath === '/') loadFiles('/');
+  if (id === 'waf') { const el = document.getElementById('w-conns'); if (el.textContent === '–') loadWaf(); }
+  if (id === 'network') loadNetworkViews();
+}
+
+// ── Gauge ─────────────────────────────────────────
+function setGauge(id, pct, color) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.style.strokeDasharray = `${((pct||0)/100*100).toFixed(1)} 100`;
+  el.style.stroke = COLORS[color] || color;
+}
+function fmtMb(mb) { return mb >= 1024 ? (mb/1024).toFixed(1)+' GB' : mb+' MB'; }
+
+// ── Metrics ───────────────────────────────────────
+async function loadMetrics() {
+  const btn = document.getElementById('refresh-btn');
+  const icon = document.getElementById('refresh-icon');
+  const status = document.getElementById('header-dot');
+  btn.disabled = true; icon.style.animation = 'spin .65s linear infinite';
+
+  let data;
+  try {
+    data = await (await fetch(`/vps/${enc(VPS_NAME)}/system`)).json();
+  } catch(e) {
+    btn.disabled = false; icon.style.animation = '';
+    status.className = 'status-dot offline';
+    document.getElementById('last-updated').textContent = `Metrics load failed: ${e.message}`;
+    return;
+  }
+
+  if (!data || data.error) {
+    status.className = 'status-dot offline';
+    document.getElementById('last-updated').textContent = `Metrics error: ${data?.error||'unknown'}`;
+    btn.disabled = false; icon.style.animation = '';
+    return;
+  }
+
+  document.getElementById('header-dot').className = 'status-dot online';
+
+  const cpu = data.cpu||{};
+  document.getElementById('v-cpu').textContent = cpu.percent != null ? cpu.percent+'%' : '?';
+  document.getElementById('v-cpu').style.color = COLORS[cpu.color]||COLORS.green;
+  document.getElementById('d-cpu').textContent = cpu.raw||'';
+  setGauge('g-cpu', cpu.percent, cpu.color||'green');
+
+  const mem = data.memory||{};
+  document.getElementById('v-ram').textContent = mem.percent != null ? mem.percent+'%' : '?';
+  document.getElementById('v-ram').style.color = COLORS[mem.color]||COLORS.blue;
+  document.getElementById('d-ram').textContent = mem.total_mb ? `${fmtMb(mem.used_mb)} / ${fmtMb(mem.total_mb)}` : '–';
+  setGauge('g-ram', mem.percent, mem.color||'blue');
+
+  const disks = data.disk||[];
+  const root = disks.find(d=>d.mount==='/')||disks[0];
+  if (root) {
+    document.getElementById('v-disk').textContent = root.percent+'%';
+    document.getElementById('v-disk').style.color = COLORS[root.color]||COLORS.purple;
+    document.getElementById('d-disk').textContent = `${root.used} / ${root.size}`;
+    setGauge('g-disk', root.percent, root.color||'purple');
+  }
+
+  if (disks.length) {
+    document.getElementById('disk-section').style.display='';
+    document.getElementById('disk-list').innerHTML = disks.map(d=>`
+      <div class="disk-row">
+        <div class="disk-hdr">
+          <span class="disk-mnt">${esc(d.mount)}</span>
+          <span style="color:var(--text-muted)">${esc(d.used)} / ${esc(d.size)} · <strong>${d.percent}%</strong></span>
+        </div>
+        <div class="disk-bar"><div class="disk-fill" style="width:${d.percent}%;background:${COLORS[d.color]||COLORS.blue}"></div></div>
+      </div>`).join('');
+  }
+
+  const load = data.load||{};
+  document.getElementById('v-load1').textContent  = load['1m']||'?';
+  document.getElementById('v-load5').textContent  = load['5m']||'?';
+  document.getElementById('v-load15').textContent = load['15m']||'?';
+  document.getElementById('v-uptime').textContent = data.uptime||'?';
+
+  _procs = data.processes||[];
+  renderProcs();
+  renderDocker(data.docker);
+
+  const now = new Date();
+  document.getElementById('last-updated').textContent =
+    `Updated ${now.toLocaleTimeString('en-GB')}`;
+  btn.disabled=false; icon.style.animation='';
+}
+
+function setAutoRefresh() {
+  clearInterval(_refreshTimer);
+  const ms = +document.getElementById('refresh-interval').value;
+  if (ms > 0) _refreshTimer = setInterval(loadMetrics, ms);
+}
+
+// ── Network Status ─────────────────────────────────
+function fmtBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024**2) return (n/1024).toFixed(1) + ' KB';
+  if (n < 1024**3) return (n/1024**2).toFixed(1) + ' MB';
+  return (n/1024**3).toFixed(2) + ' GB';
+}
+
+function setThreadGauge(id, value, color) {
+  const pct = Math.min(100, Math.max(0, value));
+  setGauge(id, pct, color);
+}
+
+async function loadNetwork() {
+  const btn = document.getElementById('network-refresh-btn');
+  btn.disabled = true;
+  try {
+    const data = await (await fetch(`/vps/${enc(VPS_NAME)}/network-status`)).json();
+    if (!data.ok) {
+      document.getElementById('net-interfaces').innerHTML = `<div class="text-sm text-red">${esc(data.error||'Unable to load network data')}</div>`;
+      return;
+    }
+
+    const totals = data.totals || {};
+    const rx = totals.rx_bytes || 0;
+    const tx = totals.tx_bytes || 0;
+    const interfaces = data.interfaces || [];
+    const conn = data.active_connections || 0;
+
+    document.getElementById('v-net-rx').textContent = rx ? Math.min(100, (rx / (1024**3) * 100).toFixed(1)) + '%' : '0%';
+    document.getElementById('d-net-rx').textContent = fmtBytes(rx);
+    document.getElementById('v-net-tx').textContent = tx ? Math.min(100, (tx / (1024**3) * 100).toFixed(1)) + '%' : '0%';
+    document.getElementById('d-net-tx').textContent = fmtBytes(tx);
+    document.getElementById('v-net-conn').textContent = conn > 999 ? '999+' : conn;
+    document.getElementById('d-net-conn').textContent = `${conn} active TCP/UDP connections`;
+    document.getElementById('v-net-total-rx').textContent = fmtBytes(rx);
+    document.getElementById('v-net-total-tx').textContent = fmtBytes(tx);
+    document.getElementById('v-net-ifaces').textContent = interfaces.length;
+
+    setThreadGauge('g-net-rx', rx ? Math.min(100, rx/1024**2) : 0, rx > 1024**2 ? 'green' : 'blue');
+    setThreadGauge('g-net-tx', tx ? Math.min(100, tx/1024**2) : 0, tx > 1024**2 ? 'yellow' : 'blue');
+    setThreadGauge('g-net-conn', Math.min(100, conn), conn > 50 ? 'red' : 'green');
+
+    document.getElementById('network-updated').textContent = `Updated ${new Date().toLocaleTimeString('en-GB')}`;
+
+    document.getElementById('net-interfaces').innerHTML = interfaces.length
+      ? `<div class="disk-list">${interfaces.map(i=>`<div class="disk-row">
+          <div class="disk-hdr"><span class="disk-mnt">${esc(i.name)}</span>
+            <span>${fmtBytes(i.rx_bytes)} / ${fmtBytes(i.tx_bytes)}</span></div>
+          <div class="disk-bar"><div class="disk-fill" style="width:${Math.min(100, i.rx_bytes/1024**2)}%;background:${COLORS.blue}"></div></div>
+          <div class="disk-hdr"><span class="text-sm">IPs</span><span class="text-sm">Rx pkts ${i.rx_packets} · Tx pkts ${i.tx_packets}</span></div>
+          <div class="text-sm text-subtle">${esc(i.ip_addresses.join(', ') || 'None')}</div>
+        </div>`).join('')}</div>`
+      : '<div class="empty-state" style="padding:1.5rem"><p class="text-sm">No network interfaces detected</p></div>';
+
+  } catch (err) {
+    document.getElementById('net-interfaces').innerHTML = `<div class="text-sm text-red">${esc(err.message || 'Request failed')}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadDockerNetwork() {
+  const body = document.getElementById('docker-networks');
+  body.textContent = 'Loading Docker network topology…';
+  try {
+    const data = await (await fetch(`/vps/${enc(VPS_NAME)}/docker-network`)).json();
+    if (!data.ok) {
+      body.innerHTML = `<div class="text-sm text-red">${esc(data.error||'Docker network data unavailable')}</div>`;
+      return;
+    }
+
+    if (!data.networks || !data.networks.length) {
+      body.innerHTML = '<div class="empty-state" style="padding:1.5rem"><p class="text-sm">No Docker networks detected.</p></div>';
+      return;
+    }
+
+    body.innerHTML = data.networks.map(net => `
+      <div class="card mb-3" style="background:var(--surface-2);border-color:var(--border-light)">
+        <div class="card-header" style="padding:.85rem 1rem">
+          <span class="card-title">${esc(net.name)}</span>
+          <span class="badge badge-blue text-xs">${esc(net.driver)}</span>
+        </div>
+        <div class="card-body" style="padding:1rem">
+          <div class="info-row" style="gap:.75rem;margin-bottom:1rem">
+            <div class="info-chip"><span class="chip-lbl">Scope</span><span class="chip-val">${esc(net.scope)}</span></div>
+            <div class="info-chip"><span class="chip-lbl">Containers</span><span class="chip-val">${net.containers.length}</span></div>
+          </div>
+          <div class="text-sm text-muted" style="margin-bottom:.75rem">Subnets: ${net.subnets.length ? net.subnets.map(s => esc(s.subnet||'') + (s.gateway ? ' → ' + esc(s.gateway) : '')).join(', ') : 'None'}</div>
+          ${net.containers.length ? `<table class="data-table"><thead><tr><th>Container</th><th>IP</th><th>Image</th><th>Status</th></tr></thead><tbody>
+              ${net.containers.map(c=>`<tr>
+                <td class="mono">${esc(c.name||c.id)}</td>
+                <td class="mono" style="color:var(--text-muted)">${esc(c.ipv4||c.ipv6||'–')}</td>
+                <td class="mono" style="font-size:.72rem;color:var(--text-muted)">${esc(c.image||'–')}</td>
+                <td><span class="${c.running?'d-up':'d-down'}">${esc(c.status||'–')}</span></td>
+              </tr>`).join('')}
+            </tbody></table>` : '<div class="text-sm text-muted">No containers attached to this network.</div>'}
+        </div>
+      </div>`).join('');
+
+  } catch (err) {
+    body.innerHTML = `<div class="text-sm text-red">${esc(err.message||'Failed to load Docker network')}</div>`;
+  }
+}
+
+function loadNetworkViews() {
+  loadNetwork();
+  loadDockerNetwork();
+}
+
+// ── Processes ─────────────────────────────────────
+function renderProcs() {
+  document.getElementById('proc-count').textContent = _procs.length;
+  const tbody = document.getElementById('proc-body');
+  if (!_procs.length) { tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:1rem;color:var(--text-subtle)">No data</td></tr>'; return; }
+  const sorted = [..._procs].sort((a,b)=>_sortDir[_sortKey]*((+b[_sortKey]||0)-(+a[_sortKey]||0)));
+  tbody.innerHTML = sorted.slice(0,20).map(p=>{
+    const cpuN = parseFloat(p.cpu)||0;
+    const cpuC = cpuN>50?COLORS.red:cpuN>20?COLORS.yellow:'inherit';
+    const rss = parseInt(p.rss)||0;
+    const rssFmt = rss>=1048576?(rss/1048576).toFixed(1)+'G':rss>=1024?(rss/1024).toFixed(0)+'M':rss+'K';
+    return `<tr>
+      <td class="num" style="color:var(--text-subtle)">${esc(p.pid)}</td>
+      <td style="color:var(--text-muted)">${esc(p.user)}</td>
+      <td class="num" style="color:${cpuC}">${p.cpu}</td>
+      <td class="num">${p.mem}</td>
+      <td class="num" style="color:var(--text-muted)">${rssFmt}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:.75rem;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted)" title="${esc(p.cmd)}">${esc(p.cmd)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function sortProcs(key) {
+  if (_sortKey===key) _sortDir[key]*=-1; _sortKey=key;
+  document.getElementById('sort-cpu').textContent = key==='cpu'?(_sortDir.cpu===-1?'↓':'↑'):'';
+  document.getElementById('sort-mem').textContent = key==='mem'?(_sortDir.mem===-1?'↓':'↑'):'';
+  renderProcs();
+}
+
+// ── Docker ────────────────────────────────────────
+function renderDocker(docker) {
+  const body = document.getElementById('docker-body');
+  const count = document.getElementById('docker-count');
+  if (docker===null) {
+    count.textContent='N/A'; count.className='badge badge-yellow text-xs';
+    body.innerHTML='<div class="empty-state" style="padding:1.5rem"><p class="text-sm">Docker not available on this server</p></div>';
+    return;
+  }
+  count.textContent=docker.length; count.className='badge badge-blue text-xs';
+  if (!docker.length) { body.innerHTML='<div class="empty-state" style="padding:1.5rem"><p class="text-sm">No containers</p></div>'; return; }
+  body.innerHTML=`<table class="data-table"><thead><tr><th>Name</th><th>Status</th><th>Image</th><th>Ports</th><th>ID</th><th>Actions</th></tr></thead>
+    <tbody>${docker.map(c=>`<tr>
+      <td style="font-weight:600">${esc(c.name)}</td>
+      <td><span class="${c.running?'d-up':'d-down'}">${esc(c.status)}</span></td>
+      <td class="mono" style="font-size:.75rem;color:var(--text-muted)">${esc(c.image)}</td>
+      <td class="mono" style="font-size:.72rem;color:var(--text-muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.ports)}">${esc(c.ports)||'—'}</td>
+      <td class="mono" style="font-size:.72rem;color:var(--text-subtle)">${esc(c.id)}</td>
+      <td style="white-space:nowrap;gap:.35rem;display:flex;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-ghost btn-sm" onclick="openContainerLogs(${JSON.stringify(c.id)}, ${JSON.stringify(c.name)})">Logs</button>
+        <button class="btn btn-ghost btn-sm" onclick="openContainerBrowser(${JSON.stringify(c.id)}, ${JSON.stringify(c.name)})">Browse</button>
+      </td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+// ── Logs ──────────────────────────────────────────
+async function loadLogs() {
+  const out = document.getElementById('log-output');
+  out.textContent='Loading…';
+  try {
+    const data = await (await fetch(`/vps/${enc(VPS_NAME)}/logs?lines=${document.getElementById('log-lines').value}`)).json();
+    if (data.error) {
+      out.textContent = 'Error: ' + data.error;
+    } else {
+      out.textContent = data.out || data.err || JSON.stringify(data, null, 2);
+    }
+    out.scrollTop = out.scrollHeight;
+  } catch(e) { out.textContent = 'Error: ' + e.message; }
+}
+
+// ── Execute ───────────────────────────────────────
+async function runCmd() {
+  const cmd = document.getElementById('exec-cmd').value.trim();
+  if (!cmd) return;
+  const out = document.getElementById('exec-output');
+  const btn = document.getElementById('exec-btn');
+  out.style.display='block'; out.textContent='$ '+cmd+'\n\n'; btn.disabled=true;
+  try {
+    const data = await (await fetch(`/vps/${enc(VPS_NAME)}/exec`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd})})).json();
+    let res = data.out||''; if(data.err) res+=(res?'\n[stderr]\n':'')+data.err; if(data.error) res+='\n[error] '+data.error;
+    out.textContent='$ '+cmd+'\n\n'+(res||'(no output)'); out.scrollTop=out.scrollHeight;
+  } catch(e) { out.textContent+='Request failed: '+e.message; }
+  btn.disabled=false;
+}
+function quickCmd(cmd){ document.getElementById('exec-cmd').value=cmd; runCmd(); }
+document.getElementById('exec-cmd').addEventListener('keydown',e=>{ if(e.key==='Enter') runCmd(); });
+
+// ── File Browser ──────────────────────────────────
+async function loadFiles(path) {
+  currentPath = path;
+  renderBreadcrumb(path);
+  const tbody = document.getElementById('file-body');
+  const unavail = document.getElementById('file-unavailable');
+  const tWrap = document.getElementById('file-table-wrap');
+  unavail.style.display='none'; tWrap.style.display='';
+  tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:1.5rem"><span class="spinner" style="display:inline-block"></span></td></tr>';
+
+  let data;
+  try {
+    data = await (await fetch(`/vps/${enc(VPS_NAME)}/files?path=${enc(path)}`)).json();
+  } catch(e) {
+    tbody.innerHTML=`<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--red)">${esc(e.message)}</td></tr>`;
+    return;
+  }
+
+  if (!data.ok) {
+    if (data.sftp_unavailable) {
+      unavail.style.display=''; tWrap.style.display='none';
+      document.getElementById('file-unavailable-msg').textContent = data.error||'';
+    } else {
+      tbody.innerHTML=`<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--red)">${esc(data.error)}</td></tr>`;
+    }
+    return;
+  }
+  renderFileList(data.items||[]);
+}
+
+function renderBreadcrumb(path) {
+  const el = document.getElementById('breadcrumb');
+  const parts = path.split('/').filter(Boolean);
+  let html = `<button class="bc-link" onclick="loadFiles('/')">/</button>`;
+  let cum = '';
+  parts.forEach((p,i) => {
+    cum += '/' + p;
+    const cp = cum;
+    html += `<span class="bc-sep">›</span>`;
+    if (i < parts.length-1) html += `<button class="bc-link" onclick="loadFiles(${JSON.stringify(cp)})">${esc(p)}</button>`;
+    else html += `<span class="bc-cur">${esc(p)}</span>`;
+  });
+  el.innerHTML = html;
+}
+
+function renderFileList(items) {
+  const tbody = document.getElementById('file-body');
+  if (!items.length) {
+    tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:1.5rem;color:var(--text-subtle)">Empty directory</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  items.forEach(item => {
+    const tr = document.createElement('tr');
+    const fp = joinPath(currentPath, item.name);
+    if (item.type==='dir') {
+      tr.style.cursor='pointer';
+      tr.onclick = () => loadFiles(fp);
+      tr.innerHTML=`
+        <td><span class="flex items-center gap-2">
+          <svg width="14" height="14" fill="currentColor" class="file-icon-dir" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span style="font-weight:500">${esc(item.name)}</span>
+        </span></td>
+        <td style="color:var(--text-subtle)">—</td>
+        <td style="font-size:.78rem;color:var(--text-muted)">${fmtDate(item.mtime)}</td>
+        <td class="mono" style="font-size:.72rem;color:var(--text-subtle)">${esc(item.mode||'')}</td>
+        <td></td>`;
+    } else {
+      tr.innerHTML=`
+        <td><span class="flex items-center gap-2">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" class="file-icon-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          ${esc(item.name)}
+        </span></td>
+        <td class="mono" style="font-size:.78rem;color:var(--text-muted)">${esc(item.size_human)}</td>
+        <td style="font-size:.78rem;color:var(--text-muted)">${fmtDate(item.mtime)}</td>
+        <td class="mono" style="font-size:.72rem;color:var(--text-subtle)">${esc(item.mode||'')}</td>
+        <td><a href="/vps/${enc(VPS_NAME)}/files/download?path=${enc(fp)}" class="dl-btn" download="${esc(item.name)}" title="Download" onclick="event.stopPropagation()">
+          ↓ Download
+        </a></td>`;
+    }
+    tbody.appendChild(tr);
+  });
+}
+
+function goUp() {
+  const parent = currentPath.replace(/\/[^/]+\/?$/, '') || '/';
+  loadFiles(parent);
+}
+function joinPath(...parts) { return '/'+parts.join('/').replace(/\/+/g,'/').replace(/^\/+/,''); }
+function fmtDate(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts*1000);
+  return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+}
+async function enableSftp() {
+  const data = await (await fetch(`/vps/${enc(VPS_NAME)}/exec`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({cmd:"grep -q 'Subsystem sftp' /etc/ssh/sshd_config && echo 'Already enabled' || { echo 'Subsystem sftp /usr/lib/openssh/sftp-server' >> /etc/ssh/sshd_config && systemctl restart sshd && echo 'SFTP enabled successfully'; }"})})).json();
+  alert(data.out||data.error||'Done. Try refreshing the file browser.');
+  loadFiles('/');
+}
+
+// ── Security Audit ────────────────────────────────
+function startAudit() {
+  document.getElementById('audit-intro').style.display='none';
+  document.getElementById('audit-loading').style.display='';
+  document.getElementById('audit-results').style.display='none';
+  runAudit();
+}
+async function runAudit() {
+  let data;
+  try {
+    data = await (await fetch(`/vps/${enc(VPS_NAME)}/audit`,{method:'POST'})).json();
+  } catch(e) {
+    document.getElementById('audit-loading').style.display='none';
+    document.getElementById('audit-intro').style.display='';
+    alert('Audit failed: '+e.message); return;
+  }
+  document.getElementById('audit-loading').style.display='none';
+  renderAuditResults(data.findings||[]);
+}
+function resetAudit() {
+  document.getElementById('audit-results').style.display='none';
+  document.getElementById('audit-intro').style.display='';
+}
+
+const SEV = {
+  critical:{ label:'CRITICAL', c:'#f85149', bg:'rgba(248,81,73,.15)' },
+  high:    { label:'HIGH',     c:'#d29922', bg:'rgba(210,153,34,.12)' },
+  medium:  { label:'MEDIUM',   c:'#58a6ff', bg:'rgba(88,166,255,.1)'  },
+  low:     { label:'LOW',      c:'#8b949e', bg:'rgba(139,148,158,.1)' },
+  info:    { label:'INFO',     c:'#a371f7', bg:'rgba(163,113,247,.1)' },
+  ok:      { label:'OK',       c:'#3fb950', bg:'rgba(63,185,80,.12)'  },
+};
+
+function renderAuditResults(findings) {
+  const counts = {critical:0,high:0,medium:0,low:0,info:0,ok:0};
+  findings.forEach(f => { if(counts[f.severity]!==undefined) counts[f.severity]++; });
+  const score = counts.critical*40+counts.high*20+counts.medium*8+counts.low*2;
+  const risk = score===0?'Excellent':score<15?'Good':score<40?'Fair':score<80?'Poor':'Critical';
+  const riskC = score<15?COLORS.green:score<40?COLORS.yellow:COLORS.red;
+
+  document.getElementById('audit-summary').innerHTML=`
+    <div>
+      <div style="font-size:2rem;font-weight:800;color:${riskC};line-height:1">${risk}</div>
+      <div style="font-size:.75rem;color:var(--text-muted)">Security Score</div>
+    </div>
+    <div style="width:1px;height:3rem;background:var(--border)"></div>
+    <div class="flex gap-4 flex-wrap">
+      ${Object.entries(counts).filter(([k])=>k!=='ok').map(([sev,cnt])=>`
+        <div style="text-align:center">
+          <div style="font-size:1.4rem;font-weight:700;color:${SEV[sev].c}">${cnt}</div>
+          <div style="font-size:.6875rem;color:var(--text-subtle);text-transform:uppercase">${sev}</div>
+        </div>`).join('')}
+    </div>
+    <div style="margin-left:auto;font-size:.8rem;color:var(--text-muted)">${counts.ok} checks passed</div>`;
+
+  document.getElementById('audit-findings').innerHTML = findings.map(f=>{
+    const cfg = SEV[f.severity]||SEV.info;
+    if(f.severity==='ok' && !f.detail && !f.fix) return '';
+    return `<div class="finding-card">
+      <div class="finding-hdr">
+        <span class="sev-badge" style="background:${cfg.bg};color:${cfg.c}">${cfg.label}</span>
+        <span class="badge badge-blue" style="font-size:.6875rem">${esc(f.category)}</span>
+        <span style="font-weight:600;font-size:.875rem;flex:1">${esc(f.title)}</span>
+      </div>
+      ${f.detail?`<div class="finding-body">${esc(f.detail)}</div>`:''}
+      ${f.fix?`<div class="finding-fix"><span style="color:var(--blue);font-weight:600">Fix: </span><span style="color:var(--text-muted)">${esc(f.fix)}</span></div>`:''}
+    </div>`;
+  }).join('');
+
+  document.getElementById('audit-results').style.display='';
+}
+
+// ── WAF Controller ────────────────────────────────
+async function loadWaf() {
+  const btn = document.getElementById('waf-refresh-btn');
+  btn.disabled=true;
+  let d;
+  try {
+    d = await (await fetch(`/vps/${enc(VPS_NAME)}/waf`)).json();
+  } catch(e) {
+    btn.disabled=false;
+    document.getElementById('waf-top-ips').innerHTML = `<div class="empty-state" style="padding:1.5rem;color:var(--red)">WAF data load failed: ${esc(e.message)}</div>`;
+    return;
+  }
+  btn.disabled=false;
+  if (!d.ok) {
+    document.getElementById('waf-top-ips').innerHTML = `<div class="empty-state" style="padding:1.5rem;color:var(--red)">${esc(d.error || 'WAF data error')}</div>`;
+    return;
+  }
+  const w = d.data||{};
+
+  document.getElementById('w-conns').textContent     = w.active_connections ?? '–';
+  document.getElementById('w-blocked').textContent   = w.blocked_ips?.length ?? '–';
+  document.getElementById('w-suspicious').textContent= w.suspicious?.length ?? '–';
+  document.getElementById('w-ssh-fails').textContent = w.ssh_fails?.length ?? '–';
+
+  const now = new Date();
+  document.getElementById('waf-updated').textContent = `Updated ${now.toLocaleTimeString('en-GB')}`;
+
+  // Top IPs
+  document.getElementById('waf-top-ips').innerHTML = (w.top_ips||[]).length
+    ? `<table class="data-table"><thead><tr><th>Requests</th><th>IP Address</th></tr></thead><tbody>
+        ${w.top_ips.map(r=>`<tr><td class="num">${r.count}</td><td class="mono" style="color:var(--text-muted)">${esc(r.ip)}</td></tr>`).join('')}
+       </tbody></table>`
+    : '<div class="empty-state" style="padding:1.5rem"><p class="text-sm">No access log data</p></div>';
+
+  // Error codes
+  const errs = Object.entries(w.error_counts||{}).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('waf-errors').innerHTML = errs.length
+    ? `<table class="data-table"><thead><tr><th>Count</th><th>Status</th></tr></thead><tbody>
+        ${errs.map(([code,cnt])=>`<tr>
+          <td class="num">${cnt}</td>
+          <td><span style="font-family:monospace;font-weight:600;color:${+code>=500?COLORS.red:+code>=400?COLORS.yellow:COLORS.green}">${esc(code)}</span></td>
+        </tr>`).join('')}
+       </tbody></table>`
+    : '<div class="empty-state" style="padding:1.5rem"><p class="text-sm">No HTTP error data</p></div>';
+
+  // Fail2ban
+  const f2bBadge = document.getElementById('f2b-status-badge');
+  if (w.fail2ban_available) {
+    f2bBadge.className='badge badge-green text-xs'; f2bBadge.textContent='Running';
+    document.getElementById('waf-f2b').innerHTML = (w.jails||[]).length
+      ? `<table class="data-table"><thead><tr><th>Jail</th><th>Currently Banned</th></tr></thead><tbody>
+          ${w.jails.map(j=>`<tr><td>${esc(j.name)}</td><td class="num" style="color:${j.banned>0?COLORS.red:'inherit'}">${j.banned}</td></tr>`).join('')}
+         </tbody></table>`
+      : `<pre class="terminal" style="max-height:10rem;margin:0">${esc(w.fail2ban_status)}</pre>`;
+  } else {
+    f2bBadge.className='badge badge-red text-xs'; f2bBadge.textContent='Not installed';
+    document.getElementById('waf-f2b').innerHTML='<div class="empty-state" style="padding:1rem"><p class="text-sm">fail2ban is not installed. Consider: <code>apt install fail2ban</code></p></div>';
+  }
+
+  // Suspicious
+  document.getElementById('waf-suspicious').innerHTML = (w.suspicious||[]).length
+    ? `<div style="overflow-x:auto"><pre class="terminal" style="margin:0;max-height:14rem">${w.suspicious.map(l=>esc(l)).join('\n')}</pre></div>`
+    : '<div class="empty-state" style="padding:1.5rem"><p class="text-sm text-green">No suspicious requests detected in logs</p></div>';
+
+  // SSH fails
+  document.getElementById('waf-ssh').innerHTML = (w.ssh_fails||[]).length
+    ? `<pre class="terminal" style="margin:0;max-height:12rem;font-size:.72rem">${w.ssh_fails.map(l=>esc(l)).join('\n')}</pre>`
+    : '<div class="empty-state" style="padding:1rem"><p class="text-sm">No SSH failure data</p></div>';
+
+  // UFW blocks
+  document.getElementById('waf-ufw').innerHTML = (w.ufw_blocks||[]).length
+    ? `<pre class="terminal" style="margin:0;max-height:12rem;font-size:.72rem">${w.ufw_blocks.map(l=>esc(l)).join('\n')}</pre>`
+    : '<div class="empty-state" style="padding:1rem"><p class="text-sm">No UFW block log</p></div>';
+}
+
+// ── Sudo modal ────────────────────────────────────
+function openSudoModal(title, desc, action) {
+  _sudoAction = action;
+  document.getElementById('sudo-modal-title').textContent = title;
+  document.getElementById('sudo-modal-desc').textContent  = desc;
+  document.getElementById('sudo-modal-pass').value = '';
+  document.getElementById('sudo-modal').classList.remove('hidden');
+  setTimeout(()=>document.getElementById('sudo-modal-pass').focus(), 60);
+}
+function closeSudoModal() { document.getElementById('sudo-modal').classList.add('hidden'); _sudoAction=null; }
+async function executeSudoAction() {
+  const pass = document.getElementById('sudo-modal-pass').value;
+  closeSudoModal();
+  if (_sudoAction) { await _sudoAction(pass); _sudoAction=null; }
+}
+document.getElementById('sudo-modal-pass').addEventListener('keydown',e=>{ if(e.key==='Enter') executeSudoAction(); });
+
+// ── Clear Cache ───────────────────────────────────
+function openClearCache() {
+  openSudoModal(
+    'Clear Cache',
+    'Enter the sudo password for the SSH user (leave blank if connected as root or NOPASSWD sudo is configured).',
+    async (pass) => {
+      const out = document.getElementById('cache-output');
+      out.textContent = 'Running…';
+      document.getElementById('cache-result-modal').classList.remove('hidden');
+      try {
+        const data = await (await fetch(`/vps/${enc(VPS_NAME)}/clear_cache`,{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({sudo_password:pass})
+        })).json();
+        out.textContent = (data.out||'')+(data.err?'\n[stderr]\n'+data.err:'')+(data.error?'\n[error] '+data.error:'');
+      } catch(e) { out.textContent='Error: '+e.message; }
+    }
+  );
+}
+
+// ── Restart ───────────────────────────────────────
+function openRestart() {
+  if (!confirm(`Restart ${VPS_NAME}?\n\nThe server will be unavailable for 30-60 seconds.`)) return;
+  openSudoModal(
+    'Restart Server',
+    `The restart command will be sent to ${VPS_NAME}. Enter the sudo password if required.`,
+    async (pass) => {
+      try {
+        const data = await (await fetch(`/vps/${enc(VPS_NAME)}/restart`,{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({sudo_password:pass})
+        })).json();
+        alert((data.out||data.error||'Restart command sent.')+'\n\nThe server will reboot momentarily.');
+        document.getElementById('header-dot').className='status-dot offline';
+      } catch(e) { alert('Error: '+e.message); }
+    }
+  );
+}
+
+let _containerBrowserState = {containerId: '', path: '/'};
+
+function openContainerLogs(containerId, containerName) {
+  const modal = document.getElementById('container-browser-modal');
+  document.getElementById('container-browser-title').textContent = `Logs: ${containerName}`;
+  document.getElementById('container-browser-path').textContent = 'Container logs';
+  document.getElementById('container-browser-output').textContent = 'Loading logs…';
+  document.getElementById('container-browser-body').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--text-subtle)">Fetching logs…</td></tr>';
+  modal.classList.remove('hidden');
+  fetch(`/vps/${enc(VPS_NAME)}/docker/${enc(containerId)}/logs`).then(r=>r.json()).then(data=>{
+    if (data.error) {
+      document.getElementById('container-browser-output').textContent = data.error;
+    } else {
+      document.getElementById('container-browser-output').textContent = (data.out||'') + (data.err? '\n[stderr]\n'+data.err : '');
+    }
+  }).catch(err=>{
+    document.getElementById('container-browser-output').textContent = err.message;
+  });
+}
+
+function openContainerBrowser(containerId, containerName) {
+  _containerBrowserState = {containerId, path: '/'};
+  document.getElementById('container-browser-title').textContent = `Browse: ${containerName}`;
+  document.getElementById('container-browser-path').textContent = '/';
+  document.getElementById('container-browser-output').textContent = '';
+  document.getElementById('container-browser-modal').classList.remove('hidden');
+  loadContainerPath('/');
+}
+
+function closeContainerBrowser() {
+  document.getElementById('container-browser-modal').classList.add('hidden');
+  document.getElementById('container-browser-output').textContent = '';
+}
+
+async function loadContainerPath(path) {
+  if (!_containerBrowserState.containerId) return;
+  _containerBrowserState.path = path;
+  document.getElementById('container-browser-path').textContent = path;
+  const body = document.getElementById('container-browser-body');
+  body.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--text-subtle)">Loading directory…</td></tr>';
+  try {
+    const data = await (await fetch(`/vps/${enc(VPS_NAME)}/docker/${enc(_containerBrowserState.containerId)}/files?path=${enc(path)}`)).json();
+    if (!data.ok) {
+      body.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--red);">${esc(data.error||'Unable to read directory')}</td></tr>`;
+      return;
+    }
+    document.getElementById('container-browser-breadcrumb').innerHTML = renderContainerBreadcrumb(path);
+    if (!(data.items||[]).length) {
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--text-subtle)">Directory is empty</td></tr>';
+      return;
+    }
+    body.innerHTML = data.items.map(item => {
+      const itemPath = path === '/' ? `/${item.name}` : `${path}/${item.name}`;
+      return `<tr onclick="${item.type === 'dir' ? `loadContainerPath(${JSON.stringify(itemPath)})` : `viewContainerFile(${JSON.stringify(itemPath)})`}" style="cursor:pointer;">
+        <td style="font-weight:500">${esc(item.name)}</td>
+        <td>${esc(item.type)}</td>
+        <td class="mono">${esc(item.size ? item.size + ' bytes' : '–')}</td>
+        <td class="mono">${esc(item.mtime)}</td>
+        <td><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); ${item.type==='file' ? `viewContainerFile(${JSON.stringify(itemPath)})` : `loadContainerPath(${JSON.stringify(itemPath)})`} ">Open</button></td>
+      </tr>`;
+    }).join('');
+  } catch (err) {
+    body.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:1rem;color:var(--red);">${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderContainerBreadcrumb(path) {
+  const parts = path.split('/').filter(Boolean);
+  let html = `<button class="bc-link" onclick="loadContainerPath('/')">/</button>`;
+  let accumulated = '';
+  parts.forEach((part, index) => {
+    accumulated += '/' + part;
+    html += `<span class="bc-sep">›</span>`;
+    if (index === parts.length - 1) {
+      html += `<span class="bc-cur">${esc(part)}</span>`;
+    } else {
+      html += `<button class="bc-link" onclick="loadContainerPath(${JSON.stringify(accumulated)})">${esc(part)}</button>`;
+    }
+  });
+  return html;
+}
+
+async function viewContainerFile(path) {
+  if (!_containerBrowserState.containerId) return;
+  document.getElementById('container-browser-output').textContent = 'Loading file…';
+  try {
+    const data = await (await fetch(`/vps/${enc(VPS_NAME)}/docker/${enc(_containerBrowserState.containerId)}/files/view?path=${enc(path)}`)).json();
+    if (!data.ok) {
+      document.getElementById('container-browser-output').textContent = data.error || 'Unable to read file';
+      return;
+    }
+    document.getElementById('container-browser-output').textContent = data.out || '(empty file)';
+  } catch (err) {
+    document.getElementById('container-browser-output').textContent = err.message;
+  }
+}
+
+// ── Helpers ─────────────────────────────────────
+function enc(s) { return encodeURIComponent(s); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── Init ──────────────────────────────────────────
+loadMetrics();
+setAutoRefresh();
+</script>
+{% endblock %}

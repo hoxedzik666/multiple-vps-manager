@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}VPS Manager{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="/" class="nav-brand" style="text-decoration:none">
+        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+          <rect x="2" y="3" width="20" height="8" rx="2"/>
+          <rect x="2" y="13" width="20" height="8" rx="2"/>
+          <circle cx="6" cy="7" r="1" fill="currentColor" stroke="none"/>
+          <circle cx="6" cy="17" r="1" fill="currentColor" stroke="none"/>
+        </svg>
+        VPS Manager
+      </a>
+      <div class="nav-links">
+        <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Dashboard</a>
+        <a href="/creds" class="nav-link {% if request.path == '/creds' %}active{% endif %}">Credentials</a>
+        <div class="nav-sep"></div>
+        {% if session.get('user') %}
+        <span class="nav-link text-subtle" style="cursor:default">{{ session.get('user') }}</span>
+        <a href="/logout" class="nav-link danger">Logout</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <div class="container page-wrap">
+    {% block content %}{% endblock %}
+  </div>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>
